@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      font-size: 13px;
+      color: #333;
+    }
+    label {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: bold;
+    }
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      margin-bottom: 14px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    input:focus {
+      outline: none;
+      border-color: #4a86e8;
+    }
+    #generateBtn {
+      background: #4a86e8;
+      color: #fff;
+      padding: 9px 20px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    #generateBtn:hover  { background: #3a76d8; }
+    #generateBtn:disabled { background: #aaa; cursor: default; }
+    #status  { margin-top: 12px; color: #555; }
+    #error   { margin-top: 10px; color: #c0392b; }
+    #downloadArea {
+      display: none;
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: #e8f5e9;
+      border: 1px solid #a5d6a7;
+      border-radius: 4px;
+    }
+    #downloadArea p { margin: 0 0 8px; }
+    #downloadLink {
+      color: #1a73e8;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <label for="nameInput">Full Name</label>
+  <input type="text" id="nameInput" placeholder="Jane Smith" autocomplete="name" />
+
+  <label for="emailInput">Gmail Address</label>
+  <input type="email" id="emailInput" value="<?= prefillEmail ?>" placeholder="jane@company.com" autocomplete="email" />
+
+  <button id="generateBtn" onclick="generate()">Generate &amp; Download</button>
+
+  <div id="error"></div>
+  <div id="status"></div>
+
+  <div id="downloadArea">
+    <p>&#10003; Your filter file is ready!</p>
+    <a id="downloadLink">Click here if the download did not start automatically</a>
+  </div>
+
+  <script>
+    var pendingDataUri = null;
+
+    function generate() {
+      var name  = document.getElementById('nameInput').value.trim();
+      var email = document.getElementById('emailInput').value.trim();
+
+      document.getElementById('error').textContent = '';
+      if (!name || !email) {
+        document.getElementById('error').textContent = 'Please enter both your name and email address.';
+        return;
+      }
+      if (!email.includes('@')) {
+        document.getElementById('error').textContent = 'Please enter a valid email address.';
+        return;
+      }
+
+      document.getElementById('status').textContent = 'Generating filter file…';
+      document.getElementById('generateBtn').disabled = true;
+
+      google.script.run
+        .withSuccessHandler(onSuccess)
+        .withFailureHandler(onFailure)
+        .generateFilterXml(name, email);
+    }
+
+    function onSuccess(xml) {
+      document.getElementById('status').textContent = '';
+
+      var dataUri = 'data:application/xml;charset=utf-8,' + encodeURIComponent(xml);
+      pendingDataUri = dataUri;
+
+      // Wire up the manual link
+      var link = document.getElementById('downloadLink');
+      link.href = dataUri;
+      link.setAttribute('download', 'mailFilters.xml');
+      document.getElementById('downloadArea').style.display = 'block';
+
+      // Attempt automatic download
+      var a = document.createElement('a');
+      a.href = dataUri;
+      a.download = 'mailFilters.xml';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function onFailure(err) {
+      document.getElementById('status').textContent = '';
+      document.getElementById('error').textContent = 'Error: ' + err.message;
+      document.getElementById('generateBtn').disabled = false;
+    }
+  </script>
+</body>
+</html>
