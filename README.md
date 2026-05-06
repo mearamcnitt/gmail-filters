@@ -4,6 +4,135 @@ A Google Apps Script project that lives inside a Google Sheet and generates a pe
 
 ---
 
+# Slack Transcript Analyzer Bot
+
+Monitors the **"Meet recordings"** Google Drive folder for new meeting transcripts, analyzes them with Claude (Anthropic API), and delivers structured post-call summaries to Meara McNitt via Slack DM.
+
+## How It Works
+
+1. Every 5 minutes the bot polls the "Meet recordings" Drive folder for new Google Docs.
+2. When a new doc is found it waits **1 minute** for Google to finish populating the transcript.
+3. It reads the **"Transcript" tab** of the document (retries once after 30 s if the tab isn't ready yet).
+4. It loads a cached `transcript_history_summary.json` of all prior meetings for trend analysis (bootstrapping from Drive on the first run).
+5. It sends the transcript + historical context to **claude-sonnet-4-20250514** and receives a structured JSON summary.
+6. The JSON is formatted into a **Block Kit** Slack message and sent as a DM to Meara.
+7. The doc ID is added to `processed_files.json` only after successful Slack delivery.
+
+## Prerequisites
+
+- Node.js ≥ 18
+- A **Google Cloud project** with the Drive API and Docs API enabled
+- A **Slack app** with `chat:write` and `im:write` bot scopes, installed to your workspace
+- An **Anthropic API key**
+
+## Setup
+
+### 1. Clone & Install
+
+```bash
+npm install
+```
+
+### 2. Environment Variables
+
+Copy `.env.example` to `.env` and fill in each value:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Description |
+|---|---|
+| `GOOGLE_CLIENT_ID` | OAuth 2.0 client ID from Google Cloud Console |
+| `GOOGLE_CLIENT_SECRET` | OAuth 2.0 client secret |
+| `GOOGLE_REFRESH_TOKEN` | Long-lived refresh token (see below) |
+| `ANTHROPIC_API_KEY` | Your Anthropic API key |
+| `SLACK_BOT_TOKEN` | Bot token starting with `xoxb-` |
+| `SLACK_USER_ID` | Meara's Slack member ID (e.g. `U0123ABCD`) |
+
+### 3. Google OAuth Credentials
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services** → **Credentials**.
+2. Create an **OAuth 2.0 Client ID** (type: Desktop app).
+3. Enable the **Google Drive API** and **Google Docs API** for the project.
+4. Use the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) or the one-time helper script below to get a refresh token with these scopes:
+   - `https://www.googleapis.com/auth/drive.readonly`
+   - `https://www.googleapis.com/auth/documents.readonly`
+
+#### One-time token helper script
+
+```js
+// get-token.js — run once, then delete
+require('dotenv').config();
+const { google } = require('googleapis');
+const readline = require('readline');
+
+const oauth2Client = new google.auth.OAuth2(
+  process.env.GOOGLE_CLIENT_ID,
+  process.env.GOOGLE_CLIENT_SECRET,
+  'urn:ietf:wg:oauth:2.0:oob'
+);
+
+const url = oauth2Client.generateAuthUrl({
+  access_type: 'offline',
+  scope: [
+    'https://www.googleapis.com/auth/drive.readonly',
+    'https://www.googleapis.com/auth/documents.readonly',
+  ],
+});
+
+console.log('Visit this URL and paste the code below:\n', url);
+const rl = readline.createInterface({ input: process.stdin });
+rl.question('\nCode: ', async (code) => {
+  const { tokens } = await oauth2Client.getToken(code);
+  console.log('\nRefresh token:', tokens.refresh_token);
+  rl.close();
+});
+```
+
+Run with: `node get-token.js`
+
+### 4. Slack App Setup
+
+1. Go to [api.slack.com/apps](https://api.slack.com/apps) and create a new app (**From scratch**).
+2. Under **OAuth & Permissions** → **Bot Token Scopes**, add:
+   - `chat:write`
+   - `im:write`
+3. Install the app to your workspace and copy the **Bot User OAuth Token** into `.env` as `SLACK_BOT_TOKEN`.
+4. Find Meara's Slack member ID: open her Slack profile → **⋮** → **Copy member ID**. Set as `SLACK_USER_ID`.
+
+### 5. Run
+
+```bash
+npm start
+```
+
+The bot logs to stdout and runs indefinitely, polling every 5 minutes.
+
+## File Overview
+
+| File | Purpose |
+|---|---|
+| `index.js` | Entry point, polling loop, per-doc orchestration |
+| `driveWatcher.js` | Drive/Docs API calls — folder listing, transcript extraction |
+| `analyzer.js` | Builds historical context, calls Anthropic API, parses response |
+| `historyManager.js` | Reads/writes `transcript_history_summary.json` |
+| `slackNotifier.js` | Block Kit formatting and Slack DM delivery |
+| `processed_files.json` | Tracks processed doc IDs (auto-managed) |
+| `transcript_history_summary.json` | History cache (auto-managed) |
+| `.env.example` | Template for required environment variables |
+
+## Error Handling
+
+- **Anthropic returns malformed JSON** — logs raw response + sends Meara a failure DM; doc retried next cycle.
+- **Google Drive API error** — logs and retries on the next 5-minute poll without crashing.
+- **Slack delivery failure** — doc is NOT marked as processed; retried next cycle.
+- **Transcript tab missing** — waits an extra 30 s and retries once; if still absent, marks doc as processed to avoid infinite loops.
+
+---
+
+---
+
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/) v14 or later

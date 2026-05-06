@@ -1,0 +1,19 @@
+{
+  "name": "slack-transcript-analyzer-bot",
+  "version": "1.0.0",
+  "description": "Monitors Google Drive for meeting transcripts, analyzes them with Claude, and delivers summaries to Slack",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "@slack/web-api": "^7.0.0",
+    "googleapis": "^144.0.0",
+    "dotenv": "^16.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
