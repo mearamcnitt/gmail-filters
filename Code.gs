@@ -1,3 +1,29 @@
+// ── Web App entry point ──────────────────────────────────────────────────────
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Gmail Filter Generator')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Called by the web app UI. Reads the Filters sheet from the spreadsheet whose
+ * ID is stored in Script Properties under the key "SPREADSHEET_ID", then
+ * generates personalised filter XML for the given name/email.
+ */
+function generateFilterXmlForWebApp(name, email) {
+  const spreadsheetId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!spreadsheetId) {
+    throw new Error('SPREADSHEET_ID script property is not set. Ask the administrator to configure it.');
+  }
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+  const sheet = ss.getSheetByName('Filters');
+  if (!sheet) throw new Error('No "Filters" tab found in the configured spreadsheet.');
+  return _buildFilterXml(name, email, sheet);
+}
+
+// ── Sheets add-on entry point ────────────────────────────────────────────────
+
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Filter Tools')
@@ -26,7 +52,10 @@ function generateFilterXml(name, email) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('Filters');
   if (!sheet) throw new Error('No "Filters" tab found. Run Filter Tools → Set Up Sheet first.');
+  return _buildFilterXml(name, email, sheet);
+}
 
+function _buildFilterXml(name, email, sheet) {
   const data = sheet.getDataRange().getValues();
   if (data.length < 2) throw new Error('No filter rows found in the Filters tab.');
 

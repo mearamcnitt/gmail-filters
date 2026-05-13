@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gmail Filter Generator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f1f3f4;
+      font-family: Arial, sans-serif;
+      font-size: 14px;
+      color: #333;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.15);
+      padding: 36px 40px;
+      width: 100%;
+      max-width: 460px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      color: #1a73e8;
+    }
+
+    .subtitle {
+      margin: 0 0 24px;
+      color: #666;
+      font-size: 13px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+      font-size: 13px;
+    }
+
+    input[type="text"],
+    input[type="email"] {
+      width: 100%;
+      padding: 9px 12px;
+      margin-bottom: 18px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+      transition: border-color .15s;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: #1a73e8;
+    }
+
+    button {
+      width: 100%;
+      padding: 11px;
+      background: #1a73e8;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background .15s;
+    }
+
+    button:hover:not(:disabled) { background: #1558b0; }
+    button:disabled              { background: #aaa; cursor: default; }
+
+    .error {
+      margin-top: 12px;
+      color: #c0392b;
+      font-size: 13px;
+      min-height: 18px;
+    }
+
+    .status {
+      margin-top: 12px;
+      color: #555;
+      font-size: 13px;
+      min-height: 18px;
+    }
+
+    .success-box {
+      display: none;
+      margin-top: 18px;
+      padding: 14px 16px;
+      background: #e8f5e9;
+      border: 1px solid #a5d6a7;
+      border-radius: 4px;
+    }
+
+    .success-box p { margin: 0 0 8px; font-size: 13px; }
+    .success-box p:last-child { margin-bottom: 0; }
+
+    .manual-link {
+      color: #1a73e8;
+      text-decoration: underline;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .instructions {
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid #e0e0e0;
+      font-size: 12px;
+      color: #666;
+    }
+
+    .instructions h2 {
+      font-size: 13px;
+      margin: 0 0 8px;
+      color: #444;
+    }
+
+    .instructions ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .instructions li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Gmail Filter Generator</h1>
+    <p class="subtitle">Enter your details to download a personalised Gmail filter file.</p>
+
+    <label for="nameInput">Full Name</label>
+    <input type="text" id="nameInput" placeholder="Jane Smith" autocomplete="name" />
+
+    <label for="emailInput">Gmail Address</label>
+    <input type="email" id="emailInput" placeholder="jane@example.com" autocomplete="email" />
+
+    <button id="generateBtn" onclick="generate()">Generate &amp; Download</button>
+
+    <div class="error" id="error"></div>
+    <div class="status" id="status"></div>
+
+    <div class="success-box" id="successBox">
+      <p>&#10003; Your filter file is ready!</p>
+      <p>
+        <a class="manual-link" id="manualLink">
+          Click here if the download did not start automatically
+        </a>
+      </p>
+    </div>
+
+    <div class="instructions">
+      <h2>How to import into Gmail</h2>
+      <ol>
+        <li>Open Gmail in a desktop browser.</li>
+        <li>Click the gear icon &rarr; <strong>See all settings</strong>.</li>
+        <li>Go to <strong>Filters and Blocked Addresses</strong> &rarr; <strong>Import filters</strong>.</li>
+        <li>Choose the downloaded <code>mailFilters.xml</code> file and click <strong>Create filters</strong>.</li>
+      </ol>
+    </div>
+  </div>
+
+  <script>
+    function generate() {
+      var name  = document.getElementById('nameInput').value.trim();
+      var email = document.getElementById('emailInput').value.trim();
+      var errorEl = document.getElementById('error');
+
+      errorEl.textContent = '';
+      document.getElementById('successBox').style.display = 'none';
+
+      if (!name) {
+        errorEl.textContent = 'Please enter your full name.';
+        return;
+      }
+      if (!email || !email.includes('@')) {
+        errorEl.textContent = 'Please enter a valid Gmail address.';
+        return;
+      }
+
+      document.getElementById('status').textContent = 'Generating filter file…';
+      document.getElementById('generateBtn').disabled = true;
+
+      google.script.run
+        .withSuccessHandler(onSuccess)
+        .withFailureHandler(onFailure)
+        .generateFilterXmlForWebApp(name, email);
+    }
+
+    function onSuccess(xml) {
+      document.getElementById('status').textContent = '';
+      document.getElementById('generateBtn').disabled = false;
+
+      var dataUri = 'data:application/xml;charset=utf-8,' + encodeURIComponent(xml);
+
+      var link = document.getElementById('manualLink');
+      link.href = dataUri;
+      link.setAttribute('download', 'mailFilters.xml');
+      document.getElementById('successBox').style.display = 'block';
+
+      // Attempt automatic download
+      var a = document.createElement('a');
+      a.href = dataUri;
+      a.download = 'mailFilters.xml';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function onFailure(err) {
+      document.getElementById('status').textContent = '';
+      document.getElementById('error').textContent = 'Error: ' + err.message;
+      document.getElementById('generateBtn').disabled = false;
+    }
+  </script>
+</body>
+</html>
